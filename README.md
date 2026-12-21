@@ -12,7 +12,7 @@ The frontend is built on stock T3 Code and works with any theme. The compact loo
 
 ![OpenBot agents and chat in the default T3 Code look](docs/default.png)
 
-**Compact Sidebar**, a minimal theme by [Wojciech Sacewicz](https://github.com/wojciechsacewicz). It shortens thread rows and hides rarely used sidebar buttons and the conversation minimap.
+**Compact Sidebar**, a minimal theme. It shortens thread rows and hides rarely used sidebar buttons and the conversation minimap.
 
 ![OpenBot agents in T3 Code with the Compact Sidebar theme](docs/screenshot.png)
 
@@ -49,11 +49,5 @@ Edit and commit in the T3 Code checkout, then copy the result back here:
 ```sh
 node export.mjs path/to/checkout
 ```
-
-## Credits
-
-- Compact Sidebar theme: [Wojciech Sacewicz](https://github.com/wojciechsacewicz)
-- [T3 Code](https://github.com/pingdotgg/t3code) by T3 Tools
-- [OpenBot](https://github.com/openbot-hub/openbot)
 
 T3 Code is MIT licensed. OpenBot is under the PolyForm Noncommercial License.
