@@ -51,3 +51,5 @@ node export.mjs path/to/checkout
 ```
 
 T3 Code is MIT licensed. OpenBot is under the PolyForm Noncommercial License.
+
+Compact Sidebar theme by [Wojciech Sacewicz](https://github.com/wojciechsacewicz).
