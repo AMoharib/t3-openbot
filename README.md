@@ -20,7 +20,7 @@ To use it, open **Settings → Appearance** in T3 Code, choose **Add theme** and
 
 ## Set up
 
-Needs macOS, git, Node, pnpm and bun.
+Needs macOS or Linux (systemd), git, Node, pnpm and bun.
 
 ```sh
 node setup.mjs
