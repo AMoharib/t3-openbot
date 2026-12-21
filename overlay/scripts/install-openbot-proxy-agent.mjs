@@ -7,6 +7,8 @@ import * as NodeURL from "node:url";
 
 const repoRoot = NodePath.join(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
 const proxyScript = NodePath.join(repoRoot, "scripts/openbot-proxy.mjs");
+// oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone script has no Effect runtime.
+const platform = process.platform;
 const uninstall = process.argv.includes("--uninstall");
 
 const quoteSystemdArg = (value) =>
@@ -26,7 +28,7 @@ const systemctlError = (result) =>
   (result.error?.message ?? result.stderr ?? "").trim() ||
   (result.signal ? `terminated by ${result.signal}` : `exit ${result.status}`);
 
-if (process.platform === "linux") {
+if (platform === "linux") {
   const unitName = "t3-openbot-proxy.service";
   const xdgConfigHome = process.env.XDG_CONFIG_HOME;
   const configHome =
@@ -82,11 +84,7 @@ WantedBy=default.target
   NodeFS.writeFileSync(unitPath, unit);
   console.log(`Wrote ${unitPath}`);
 
-  for (const args of [
-    ["daemon-reload"],
-    ["enable", unitName],
-    ["restart", unitName],
-  ]) {
+  for (const args of [["daemon-reload"], ["enable", unitName], ["restart", unitName]]) {
     const result = runSystemctl(args);
     if (result.error || result.status !== 0) {
       console.error(`systemctl --user ${args.join(" ")} failed: ${systemctlError(result)}`);
@@ -95,7 +93,7 @@ WantedBy=default.target
   }
   console.log(`Started ${unitName}; it starts again at every login.`);
   console.log(`Logs: journalctl --user -u ${unitName}`);
-} else if (process.platform === "darwin") {
+} else if (platform === "darwin") {
   const label = "local.t3-openbot.proxy";
   const plistPath = NodePath.join(NodeOS.homedir(), "Library/LaunchAgents", `${label}.plist`);
   const logPath = NodePath.join(NodeOS.homedir(), "Library/Logs/t3-openbot-proxy.log");
@@ -157,6 +155,6 @@ WantedBy=default.target
   console.log(`Started ${label}; it starts again at every login.`);
   console.log(`Logs: ${logPath}`);
 } else {
-  console.error(`Unsupported platform for proxy service install: ${process.platform}`);
+  console.error(`Unsupported platform for proxy service install: ${platform}`);
   process.exit(1);
 }
