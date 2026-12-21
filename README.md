@@ -1,5 +1,7 @@
 # T3 OpenBot frontend
 
+![T3 Code with OpenBot agents above the thread list](docs/screenshot.png)
+
 A custom frontend for T3 Code Desktop that shows your OpenBot agents above the thread list and opens their chats in T3 Code's own style.
 
 This repo holds only the custom code. `setup.mjs` downloads [T3 Code](https://github.com/pingdotgg/t3code) and [OpenBot](https://github.com/openbot-hub/openbot) at pinned versions.
