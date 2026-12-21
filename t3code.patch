@@ -1,0 +1,106 @@
+diff --git a/.gitignore b/.gitignore
+index 1637f475..58dbc14d 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -51,3 +51,13 @@ node_modules/
+ .pnpm-store/
+ 
+ /packages/ssh/.ssh-launcher-test-*/
++
++# T3 OpenBot local upstream source cache (fetched by scripts/build-openbot-embed.mjs)
++.openbot-src/
++
++# OpenBot embed build outputs (run bun scripts/build-openbot-embed.mjs)
++apps/web/src/openbot/vendor/*
++!apps/web/src/openbot/vendor/openbot-embed.d.ts
++!apps/web/src/openbot/vendor/openbot-embed.mjs.d.ts
++!apps/web/src/openbot/vendor/openbot-embed-host.css
++
+diff --git a/apps/web/src/AppRoot.tsx b/apps/web/src/AppRoot.tsx
+index 2c3f671e..7fc68527 100644
+--- a/apps/web/src/AppRoot.tsx
++++ b/apps/web/src/AppRoot.tsx
+@@ -19,6 +19,7 @@ import { QuitHoldOverlay } from "./components/QuitHoldOverlay";
+ import { I18nProvider } from "./i18n/I18nProvider";
+ import { AppAtomRegistryProvider } from "./rpc/atomRegistry";
+ import type { AppRouter } from "./router";
++import { OpenBotProvider } from "./openbot/OpenBotProvider";
+ 
+ function AppNotifications({ router }: { readonly router: AppRouter }) {
+   const m = useStableCallback(useMessages());
+@@ -47,7 +48,9 @@ export function AppRoot({ router }: { readonly router: AppRouter }) {
+     <I18nProvider>
+       <AppAtomRegistryProvider>
+         <AppNotifications router={router} />
+-        <RouterProvider router={router} />
++        <OpenBotProvider>
++          <RouterProvider router={router} />
++        </OpenBotProvider>
+         <ElectronBrowserHost />
+         <QuitHoldOverlay />
+       </AppAtomRegistryProvider>
+diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
+index 17d771e7..494e169f 100644
+--- a/apps/web/src/components/Sidebar.tsx
++++ b/apps/web/src/components/Sidebar.tsx
+@@ -257,6 +257,7 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+ import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
+ import { Button } from "./ui/button";
+ import { SidebarContent, SidebarGroup, SidebarMenuButton, useSidebarMobile } from "./ui/sidebar";
++import { OpenBotSidebarSection } from "../openbot/OpenBotSidebarSection";
+ import { textDirection } from "../textDirection";
+ import {
+   joinableGroups,
+@@ -3806,6 +3807,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+           </SidebarGroup>
+         }
+       >
++        <OpenBotSidebarSection hidden={showRecentSearches} />
+         <SidebarGroup className="flex-1" role="presentation">
+           {showRecentSearches ? (
+             <>
+diff --git a/apps/web/src/vite-env.d.ts b/apps/web/src/vite-env.d.ts
+index 869702f2..b91531cb 100644
+--- a/apps/web/src/vite-env.d.ts
++++ b/apps/web/src/vite-env.d.ts
+@@ -1,7 +1,6 @@
+ /// <reference types="vite-plus/client" />
+ 
+ import type { DesktopBridge, ThreadId } from "@t3tools/contracts";
+-
+ interface ImportMetaEnv {
+   readonly VITE_HTTP_URL: string;
+   readonly VITE_WS_URL: string;
+diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
+index 04c47e1b..088c1526 100644
+--- a/apps/web/vite.config.ts
++++ b/apps/web/vite.config.ts
+@@ -17,6 +17,7 @@ import { cliTestFiles } from "../../scripts/lib/cli-test-files";
+ import { loadRepoEnv } from "../../scripts/lib/public-config";
+ import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
+ import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
++import { copyOpenbotVendorPlugin } from "./vite/copyOpenbotVendor";
+ import { desktopFrontendPlugin } from "./vite/desktopFrontend";
+ import { tailwindPlugins } from "./vite/tailwind";
+ import { warmBundledDevPlugin } from "./vite/warmBundledDev";
+@@ -426,6 +427,7 @@ export default defineConfig(({ command, mode }) => {
+       desktopFrontendPlugin(),
+       chunkCycleGuardPlugin(),
+       dropUnreferencedAssetsPlugin(),
++      copyOpenbotVendorPlugin(),
+       wholeCjkFontsOnlyPlugin(),
+       builtDev
+         ? undefined
+diff --git a/vite.config.ts b/vite.config.ts
+index 72815aa0..32ce4ee6 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -275,6 +275,8 @@ const EFFECT_RULES = {
+ } as const;
+ 
+ export const lintIgnorePatterns = [
++  // Solid code compiled inside .openbot-src; check it with openbot-embed/tsconfig.json.
++  "openbot-embed/**",
+   ".repos",
+   ".repos/**",
+   "infra/task-cache/vendor/**",

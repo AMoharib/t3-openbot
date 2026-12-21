@@ -1,0 +1,15 @@
+{
+  "extends": "../.openbot-src/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "preserve",
+    "jsxImportSource": "@solidjs/web",
+    "types": ["../.openbot-src/node_modules/vite/client"],
+    "paths": { "@openbot-ext/*": ["../.openbot-src/apps/browser-extension/src/*"] }
+  },
+  "files": [
+    "../.openbot-src/apps/browser-extension/src/env.d.ts",
+    "../.openbot-src/apps/browser-extension/src/chrome.d.ts"
+  ],
+  "include": ["../.openbot-src/apps/browser-extension/src/t3-openbot-embed/**/*"]
+}
