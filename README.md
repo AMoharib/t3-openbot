@@ -34,6 +34,25 @@ I kept switching between the two windows. Now the bots sit in the T3 Code sideba
 - **Your threads, one `@` away.** Mention a T3 Code thread in a bot chat, even one from another connected machine. The bot gets a link to it. To read the thread, the bot needs T3 Code's tools and access to that machine.
 - **New bots on the spot.** Create an OpenBot agent from the sidebar.
 
+Each bot also has its own tabs:
+
+- **Routines.** Give a bot a job for every hour, day or week.
+- **Memory.** See what it remembers, and fix or delete it.
+- **Skills.** Switch them on and off.
+- **Files.** Everything it made or received.
+- **Browser.** Watch the page it's working on.
+
+And across all of them:
+
+- **You say yes.** When a bot wants to run a command, you get Allow and Decline right in the chat.
+- **One search for every bot.** Plus pinned messages.
+- **Up next.** Upcoming routines and running workflows in one place. You can approve, pause or stop a workflow there.
+- **Threads and channels.** Branch, rename or close a thread, attach any file, or dictate a message.
+
+![One search across all bots (sample data)](docs/search.png)
+
+Accounts, passwords, installing skills and building workflows stay in OpenBot itself.
+
 ## Install
 
 You need [T3 Code Desktop](https://t3.codes), [OpenBot](https://github.com/openbot-hub/openbot), macOS or Linux (with systemd), and git, Node, pnpm and bun.
