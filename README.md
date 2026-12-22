@@ -10,8 +10,6 @@ The frontend is built on stock T3 Code and works with any theme. The compact loo
 
 **Default T3 Code** (sample data). Nothing extra to install.
 
-![OpenBot agents and chat in the default T3 Code look](docs/default.png)
-
 **Compact Sidebar**, a minimal theme. It shortens thread rows and hides rarely used sidebar buttons and the conversation minimap.
 
 ![OpenBot agents in T3 Code with the Compact Sidebar theme](docs/screenshot.png)
