@@ -1,12 +1,26 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { ChevronDownIcon, Hash, Plus, RefreshCw } from "lucide-react";
+import * as Schema from "effect/Schema";
+import { ChevronDownIcon, Hash, Plus, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { T, useGT, useMessages } from "gt-react";
 
 import { cn } from "../lib/utils";
+import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { Button } from "../components/ui/button";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "../components/ui/menu";
+import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { SidebarGroup } from "../components/ui/sidebar";
 import { OpenBotAvatar } from "./OpenBotAvatar";
 import { useOpenBotBridge, useOpenBotSnapshot } from "./OpenBotProvider";
@@ -15,9 +29,18 @@ import type {
   OpenBotChannelSummary,
   OpenBotConnectionStatus,
 } from "./openbot-api.types";
+import { observeResize } from "~/lib/observeResize";
+import { TILE_GAP, tileRowSizes } from "./tileRows";
 
 const COLLAPSED_KEY = "t3-openbot:sidebar-collapsed";
 const COLLAPSED_FOLDERS_KEY = "t3-openbot:collapsed-folders";
+const HIDDEN_ITEMS_KEY = "t3-openbot:hidden-items";
+const LAYOUT_KEY = "t3-openbot:sidebar-layout";
+const TILE_NAMES_KEY = "t3-openbot:tile-names";
+
+const HiddenItems = Schema.Array(Schema.String);
+const Layout = Schema.Literals(["list", "tiles"]);
+const NOTHING_HIDDEN: readonly string[] = [];
 
 function readCollapsed(): boolean {
   try {
@@ -66,6 +89,14 @@ function stripPreviewMarkdown(value: string): string {
 type SidebarItem =
   | { readonly kind: "agent"; readonly agent: OpenBotAgentSummary }
   | { readonly kind: "channel"; readonly channel: OpenBotChannelSummary };
+
+function itemKey(item: SidebarItem): string {
+  return item.kind === "agent" ? `agent:${item.agent.id}` : `channel:${item.channel.id}`;
+}
+
+function itemName(item: SidebarItem): string {
+  return item.kind === "agent" ? item.agent.name : item.channel.name;
+}
 
 function itemTime(item: SidebarItem): string {
   return (item.kind === "agent" ? item.agent.updatedAt : item.channel.updatedAt) ?? "";
@@ -161,6 +192,80 @@ function OpenBotSidebarRow(props: OpenBotSidebarRowProps) {
   );
 }
 
+function ChannelIcon() {
+  return (
+    <span className="flex size-[38px] shrink-0 items-center justify-center rounded-xl border border-border/60 bg-secondary text-sidebar-muted-foreground">
+      <Hash className="size-4" />
+    </span>
+  );
+}
+
+/** One agent or channel as an icon, like a pinned tab in Arc. */
+function OpenBotTile({
+  item,
+  active,
+  showName,
+  perRow,
+  onOpen,
+}: {
+  readonly item: SidebarItem;
+  readonly active: boolean;
+  readonly showName: boolean;
+  readonly perRow: number;
+  readonly onOpen: () => void;
+}) {
+  const gt = useGT();
+  const name = itemName(item);
+  const unread = itemUnread(item);
+  const count = Math.min(unread, 99);
+  return (
+    <SharedTooltipTrigger
+      render={
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-current={active ? "page" : undefined}
+          aria-label={unread > 0 ? gt`${{ name }}, unread: ${{ count }}` : name}
+          className="group/tile flex min-w-0 grow cursor-pointer flex-col gap-1 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          // A hair under the exact share, so rounding never wraps a tile early.
+          style={{ flexBasis: `calc((100% - ${(perRow - 1) * TILE_GAP}px) / ${perRow} - 0.5px)` }}
+        />
+      }
+      label={name}
+    >
+      <span
+        className={cn(
+          "relative flex h-12 w-full items-center justify-center rounded-xl transition-colors",
+          active
+            ? "bg-sidebar-row-active ring-1 ring-inset ring-sidebar-border"
+            : "bg-sidebar-foreground/5 group-hover/tile:bg-sidebar-row-hover",
+        )}
+      >
+        {item.kind === "agent" ? (
+          <OpenBotAvatar agent={item.agent} size={28} />
+        ) : (
+          <Hash className="size-4 text-sidebar-muted-foreground" />
+        )}
+        {unread > 0 ? (
+          <span className="absolute top-1 right-1 rounded-full bg-primary px-1.5 text-3xs font-semibold text-primary-foreground tabular-nums">
+            {count}
+          </span>
+        ) : null}
+      </span>
+      {showName ? (
+        <span
+          className={cn(
+            "w-full truncate text-center text-2xs",
+            active ? "text-sidebar-foreground" : "text-sidebar-muted-foreground",
+          )}
+        >
+          {name}
+        </span>
+      ) : null}
+    </SharedTooltipTrigger>
+  );
+}
+
 interface OpenBotSidebarSectionProps {
   readonly hidden?: boolean;
 }
@@ -174,6 +279,13 @@ export function OpenBotSidebarSection({ hidden }: OpenBotSidebarSectionProps) {
   const [collapsedFolders, setCollapsedFolders] =
     useState<ReadonlySet<string>>(readCollapsedFolders);
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [hiddenItems, setHiddenItems] = useLocalStorage(
+    HIDDEN_ITEMS_KEY,
+    NOTHING_HIDDEN,
+    HiddenItems,
+  );
+  const [layout, setLayout] = useLocalStorage(LAYOUT_KEY, "list", Layout);
+  const [tileNames, setTileNames] = useLocalStorage(TILE_NAMES_KEY, false, Schema.Boolean);
   const search = useRouterState({
     select: (state) => state.location.search as Record<string, unknown>,
   });
@@ -207,10 +319,25 @@ export function OpenBotSidebarSection({ hidden }: OpenBotSidebarSectionProps) {
     });
   };
 
-  const combinedItems: SidebarItem[] = [
+  const everyItem: SidebarItem[] = [
     ...snapshot.agents.map((agent): SidebarItem => ({ kind: "agent", agent })),
     ...snapshot.channels.map((channel): SidebarItem => ({ kind: "channel", channel })),
   ];
+  const combinedItems = everyItem.filter((item) => !hiddenItems.includes(itemKey(item)));
+  const totalUnread = combinedItems.reduce((sum, item) => sum + itemUnread(item), 0);
+  // Tiles keep their places, so they are not sorted by time.
+  const tiles = combinedItems.toSorted(
+    (left, right) =>
+      Number(itemPinned(right)) - Number(itemPinned(left)) ||
+      itemName(left).localeCompare(itemName(right)),
+  );
+  const [tilesWidth, setTilesWidth] = useState(0);
+  const tilesRef = (element: HTMLDivElement | null) => {
+    if (!element) return;
+    setTilesWidth(element.clientWidth);
+    return observeResize(element, () => setTilesWidth(element.clientWidth));
+  };
+  const rowSizes = tileRowSizes(tiles.length, tilesWidth);
   const allItems = (
     filter === "unread" ? combinedItems.filter((item) => itemUnread(item) > 0) : combinedItems
   ).sort((left, right) => itemTime(right).localeCompare(itemTime(left)));
@@ -280,11 +407,7 @@ export function OpenBotSidebarSection({ hidden }: OpenBotSidebarSectionProps) {
     return (
       <OpenBotSidebarRow
         key={`channel:${channel.id}`}
-        icon={
-          <span className="flex size-[38px] shrink-0 items-center justify-center rounded-xl border border-border/60 bg-secondary text-sidebar-muted-foreground">
-            <Hash className="size-4" />
-          </span>
-        }
+        icon={<ChannelIcon />}
         name={channel.name}
         subtitle={working ? gt`Working…` : stripPreviewMarkdown(channel.preview)}
         updatedAt={channel.updatedAt}
@@ -316,20 +439,81 @@ export function OpenBotSidebarSection({ hidden }: OpenBotSidebarSectionProps) {
               {snapshot.activeHostName}
             </span>
           ) : null}
-          {snapshot.totalUnread > 0 && collapsed ? (
+          {totalUnread > 0 && collapsed ? (
             <span className="ml-auto rounded-full bg-primary px-1.5 text-3xs font-semibold text-primary-foreground tabular-nums">
-              {snapshot.totalUnread}
+              {totalUnread}
             </span>
           ) : null}
           <ChevronDownIcon
             aria-hidden
             className={cn(
               "size-3 shrink-0 text-sidebar-muted-foreground transition-transform",
-              !(snapshot.totalUnread > 0 && collapsed) && "ml-auto",
+              !(totalUnread > 0 && collapsed) && "ml-auto",
               collapsed && "-rotate-90",
             )}
           />
         </button>
+        {snapshot.status === "ready" && everyItem.length > 0 ? (
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label={gt`Sidebar view`}
+                />
+              }
+            >
+              <SlidersHorizontal className="size-3.5" />
+            </MenuTrigger>
+            <MenuPopup align="end" className="w-56">
+              <MenuRadioGroup
+                value={layout}
+                onValueChange={(value) => setLayout(value === "tiles" ? "tiles" : "list")}
+              >
+                <MenuRadioItem value="list">
+                  <T>List</T>
+                </MenuRadioItem>
+                <MenuRadioItem value="tiles">
+                  <T>Tiles</T>
+                </MenuRadioItem>
+              </MenuRadioGroup>
+              {layout === "tiles" ? (
+                <MenuCheckboxItem
+                  checked={tileNames}
+                  onCheckedChange={(checked) => setTileNames(checked)}
+                >
+                  <T>Names under tiles</T>
+                </MenuCheckboxItem>
+              ) : null}
+              <MenuSeparator />
+              <MenuGroup>
+                <MenuGroupLabel>
+                  <T>Show in sidebar</T>
+                </MenuGroupLabel>
+                {everyItem.map((item) => {
+                  const key = itemKey(item);
+                  return (
+                    <MenuCheckboxItem
+                      key={key}
+                      checked={!hiddenItems.includes(key)}
+                      onCheckedChange={(checked) =>
+                        setHiddenItems((current) =>
+                          checked
+                            ? current.filter((entry) => entry !== key)
+                            : [...current.filter((entry) => entry !== key), key],
+                        )
+                      }
+                    >
+                      <span className="block truncate">{itemName(item)}</span>
+                    </MenuCheckboxItem>
+                  );
+                })}
+              </MenuGroup>
+            </MenuPopup>
+          </Menu>
+        ) : null}
         {snapshot.status === "ready" ? (
           <Button
             type="button"
@@ -387,7 +571,28 @@ export function OpenBotSidebarSection({ hidden }: OpenBotSidebarSectionProps) {
             </button>
           ) : null}
 
-          {snapshot.status === "ready" ? (
+          {snapshot.status === "ready" && layout === "tiles" ? (
+            <div ref={tilesRef} className="flex flex-wrap pt-0.5" style={{ gap: TILE_GAP }}>
+              {tiles.map((item, index) => (
+                <OpenBotTile
+                  key={itemKey(item)}
+                  item={item}
+                  showName={tileNames}
+                  perRow={rowSizes[index] ?? 1}
+                  active={
+                    item.kind === "agent"
+                      ? item.agent.id === activeAgentId
+                      : item.channel.id === activeChannelId
+                  }
+                  onOpen={() =>
+                    item.kind === "agent" ? openAgent(item.agent.id) : openChannel(item.channel.id)
+                  }
+                />
+              ))}
+            </div>
+          ) : null}
+
+          {snapshot.status === "ready" && layout === "list" ? (
             <>
               <div className="flex items-center gap-3 border-b border-sidebar-border/60 px-2 pb-1 text-xs">
                 <button
@@ -413,7 +618,7 @@ export function OpenBotSidebarSection({ hidden }: OpenBotSidebarSectionProps) {
                   )}
                 >
                   <T>Unread</T>
-                  {snapshot.totalUnread > 0 ? ` (${snapshot.totalUnread})` : ""}
+                  {totalUnread > 0 ? ` (${totalUnread})` : ""}
                 </button>
               </div>
 

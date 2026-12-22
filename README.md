@@ -4,6 +4,17 @@ A custom frontend for T3 Code Desktop that shows your OpenBot agents above the t
 
 This repo holds only the custom code. `setup.mjs` downloads [T3 Code](https://github.com/pingdotgg/t3code) and [OpenBot](https://github.com/openbot-hub/openbot) at pinned versions.
 
+## What you can do
+
+- **See your bots as tiles**, like pinned tabs in Arc. They fill the sidebar at any width, and names under them are optional.
+- **Pick which bots and channels show up.** Both settings are behind the sliders button next to "OpenBot".
+- **Mention T3 Code threads in a bot chat.** Type `@` and pick a thread from any machine connected to T3 Code. The bot gets a link to it, and thread links in chats open the thread. To read a linked thread, the bot needs T3 Code's tools and access to that machine.
+- **Create OpenBot agents** without leaving T3 Code.
+
+![Bots as tiles, and picking a T3 Code thread in a bot chat (sample data)](docs/tiles.png)
+
+To update, pull this repo, delete the old `t3code` folder, run `node setup.mjs` again and choose **View → Reload** in T3 Code.
+
 ## Two looks
 
 The frontend is built on stock T3 Code and works with any theme. The compact look is optional.

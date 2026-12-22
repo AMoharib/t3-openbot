@@ -1,3 +1,4 @@
+import { hasThreadLinks } from "@t3tools/shared/threadLinks";
 import { useGT, useMessages } from "gt-react";
 import {
   BrainIcon,
@@ -11,6 +12,7 @@ import {
 import { useEffect, useState } from "react";
 
 import ChatMarkdown from "../components/ChatMarkdown";
+import { MarkdownThreadLink } from "../components/chat/MarkdownThreadLink";
 import { ExpandedImageDialog } from "../components/chat/ExpandedImageDialog";
 import { MessageCopyButton } from "../components/chat/MessageCopyButton";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
@@ -19,9 +21,11 @@ import { toastManager } from "../components/ui/toast";
 import { useClientSettings } from "../hooks/useSettings";
 import { formatBytes } from "../lib/formatBytes";
 import { cn } from "../lib/utils";
+import { usePrimaryEnvironmentId } from "../state/environments";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../timestampFormat";
 import { OpenBotAvatar } from "./OpenBotAvatar";
 import { formatTraceDuration } from "./openbotTimeline";
+import { splitThreadLinks } from "./threadMentions";
 import type {
   OpenBotAgentSummary,
   OpenBotAttachment,
@@ -254,6 +258,7 @@ export function OpenBotUserMessage({
   readonly message: OpenBotChatMessage;
   readonly bridge: OpenBotBridge | null;
 }) {
+  const environmentId = usePrimaryEnvironmentId();
   const hasText = message.text.trim().length > 0;
   return (
     <div data-message-role="user" className="group flex flex-col items-end gap-1 px-1 pb-4">
@@ -265,7 +270,20 @@ export function OpenBotUserMessage({
           dir="auto"
           className="relative min-w-0 max-w-[80%] rounded-2xl bg-message p-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-message-foreground"
         >
-          {message.text}
+          {environmentId && hasThreadLinks(message.text)
+            ? splitThreadLinks(message.text).map((part) =>
+                "text" in part ? (
+                  part.text
+                ) : (
+                  <MarkdownThreadLink
+                    key={part.key}
+                    environmentId={environmentId}
+                    link={part.link}
+                    label={part.label}
+                  />
+                ),
+              )
+            : message.text}
         </div>
       ) : null}
       <div className="flex items-center gap-2 pe-1 opacity-0 transition-opacity duration-200 focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
@@ -286,6 +304,7 @@ export function OpenBotAssistantMessage({
   readonly authorAgent: OpenBotAgentSummary | null;
 }) {
   const gt = useGT();
+  const environmentId = usePrimaryEnvironmentId();
   const streaming = message.status === "streaming";
   return (
     <div data-message-role="assistant" className="group/assistant relative min-w-0 px-1 pb-4">
@@ -309,6 +328,8 @@ export function OpenBotAssistantMessage({
           renderInsights
           previewMarkdownFences
           cwd={undefined}
+          // Only for thread links: file paths in the text belong to the agent's own machine.
+          environmentId={environmentId && hasThreadLinks(message.text) ? environmentId : undefined}
           isStreaming={streaming}
           streamingId={message.id}
           headingLevelOffset={2}
