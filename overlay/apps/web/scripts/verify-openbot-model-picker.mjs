@@ -1,0 +1,95 @@
+// After building the frontend, run node apps/web/scripts/verify-openbot-model-picker.mjs
+// from t3code/ with Playwright Chromium installed (or set PLAYWRIGHT_CHANNEL=chrome).
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { chromium } from "playwright";
+
+const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
+try {
+  const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, locale: "en-US" });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  // Run the real embed with a local catalog and no account or network access.
+  await page.route("**/*", (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/") {
+      return route.fulfill({
+        contentType: "text/html",
+        body: '<button>Outside</button><div id="mount" style="height:800px"></div>',
+      });
+    }
+    if (pathname === "/openbot-embed.mjs" || pathname === "/openbot-embed.css") {
+      return route.fulfill({ path: join(import.meta.dirname, "../dist/assets/vendor", pathname) });
+    }
+    return route.abort();
+  });
+  await page.goto("http://localhost/");
+  await page.evaluate(async () => {
+    const { mountOpenBotView } = await import("/openbot-embed.mjs");
+    const screen = { kind: "new-agent" };
+    const workspace = {
+      agentCatalog: async () => ({
+        models: ["Alpha", "Beta", "Gamma"].map((name) => ({
+          name,
+          id: name.toLowerCase(),
+          provider: name === "Gamma" ? "claude" : "codex",
+          defaultReasoningEffort: "high",
+          supportedReasoningEfforts: ["low", "high"],
+        })),
+        status: {
+          phase: "ready",
+          providers: ["claude", "codex"].map((id) => ({ id, state: "available" })),
+        },
+      }),
+      createAgent: async ({ provider, model, reasoningEffort }) => {
+        window.submitted = { provider, model, reasoningEffort };
+        return "mock-agent";
+      },
+    };
+    const bridge = {
+      getSnapshot: () => ({ activeView: screen, status: "ready" }),
+      subscribe: () => () => {},
+      getWorkspace: () => workspace,
+      getScreen: () => screen,
+      isPushed: () => true,
+      openAgent() {},
+      back() {
+        throw new Error("Unexpected cancellation of the new agent form");
+      },
+    };
+    const shadow = document.querySelector("#mount").attachShadow({ mode: "open" });
+    mountOpenBotView(shadow, { bridge, colorScheme: "dark" });
+  });
+
+  const trigger = page.locator(".provider-model-trigger");
+  const menu = page.locator(".provider-model-popover");
+  await trigger.click();
+  await menu.getByRole("tab", { name: /Codex/ }).click();
+  await menu.locator(".provider-model-search:visible").fill("Beta");
+  await menu.getByText("Beta", { exact: true }).click();
+  await menu.locator(".provider-model-effort-select button:visible").click();
+  await page.locator(".provider-model-effort-content").getByText("Low", { exact: true }).click();
+  await page.locator(".first-agent-fields textarea").click();
+  await menu.waitFor({ state: "hidden" });
+  await trigger.click();
+  await menu.waitFor();
+  await page.getByText("Outside", { exact: true }).click();
+  await menu.waitFor({ state: "hidden" });
+  await trigger.click();
+  await menu.waitFor();
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await page.locator(".first-agent-fields input").first().fill("Test agent");
+  await page.getByText("Create agent", { exact: true }).click();
+  await page.waitForFunction(() => window.submitted);
+  assert.deepEqual(await page.evaluate(() => window.submitted), {
+    provider: "codex",
+    model: "beta",
+    reasoningEffort: "low",
+  });
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}

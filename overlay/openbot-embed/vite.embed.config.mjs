@@ -33,6 +33,42 @@ function patchAccountApiUrl() {
   };
 }
 
+function shadowDomModelPicker() {
+  return {
+    name: "openbot-shadow-dom-model-picker",
+    enforce: "pre",
+    transform(code, id) {
+      if (!id.endsWith("/packages/ui/src/components/ProviderModelPicker.tsx")) return null;
+
+      // At window/document, event.target is the shadow host. Both the picker's
+      // pointer listener and Kobalte's dismissable layer need the original path.
+      return code
+        .replace(
+          "const target = event.target;",
+          "const target = event.composedPath()[0] ?? event.target;",
+        )
+        .replace(
+          "<Popover.Content",
+          `<Popover.Content
+            onInteractOutside={(event) => {
+              if (root && event.detail.originalEvent.composedPath().includes(root)) event.preventDefault();
+            }}`,
+        )
+        // The trigger prevents pointer focus. Focus the panel so its Escape
+        // handler runs before the new-agent form's document-level handler.
+        .replace(
+          "ref={(element) => (popover = element)}",
+          `ref={(element) => {
+            popover = element;
+            queueMicrotask(() => element.focus({ preventScroll: true }));
+          }}`,
+        )
+        // Keep the effort and speed menus inside the styled shadow tree.
+        .replaceAll("<SelectContent", "<SelectContent mount={root}");
+    },
+  };
+}
+
 function shadowDomCssAssets() {
   let emittedCss = "";
   return {
@@ -115,6 +151,7 @@ export default defineConfig({
   plugins: [
     lazyLanguageCatalogs(),
     tailwindcss(),
+    shadowDomModelPicker(),
     solidPlugin(),
     patchAccountApiUrl(),
     shadowDomCssAssets(),
