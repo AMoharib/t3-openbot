@@ -131,10 +131,7 @@ export function OpenBotWorkspaceView({ search }: OpenBotWorkspaceViewProps) {
     return true;
   });
   const tab = owner && search.tab && tabs.includes(search.tab) ? search.tab : "chat";
-  const goHome = () => {
-    bridge?.closeConversation();
-    void navigate({ to: "/openbot", search: {} });
-  };
+  const goHome = () => void navigate({ to: "/openbot", search: {} });
 
   useEffect(() => {
     if (!bridge || lastSearchKey.current === searchKey) return;
@@ -146,6 +143,7 @@ export function OpenBotWorkspaceView({ search }: OpenBotWorkspaceViewProps) {
     else if (search.view === "agent-settings" && search.id) bridge.openAgentSettings(search.id);
     else if (search.kind === "channel" && search.id) bridge.openChannel(search.id);
     else if (search.kind === "agent" && search.id) bridge.openAgent(search.id, search.task ?? null);
+    else bridge.closeConversation();
   }, [bridge, search, searchKey]);
 
   // Leaving OpenBot stops following the chat; otherwise its new replies would be marked as read unseen.
@@ -335,7 +333,7 @@ export function OpenBotWorkspaceView({ search }: OpenBotWorkspaceViewProps) {
           owner={owner}
           tab={tab}
         />
-      ) : conversationOpen ? (
+      ) : search.id && conversationOpen ? (
         <OpenBotChatView
           bridge={bridge}
           snapshot={snapshot}
