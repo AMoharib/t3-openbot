@@ -1,6 +1,14 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { ChevronDownIcon, Hash, Plus, RefreshCw, SlidersHorizontal } from "lucide-react";
+import {
+  BotIcon,
+  CalendarClockIcon,
+  ChevronDownIcon,
+  Hash,
+  Plus,
+  RefreshCw,
+  SlidersHorizontal,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { T, useGT, useMessages } from "gt-react";
@@ -14,13 +22,14 @@ import {
   MenuCheckboxItem,
   MenuGroup,
   MenuGroupLabel,
+  MenuItem,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
   MenuTrigger,
 } from "../components/ui/menu";
-import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
+import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "../components/ui/preview-card";
 import { SidebarGroup } from "../components/ui/sidebar";
 import { OpenBotAvatar } from "./OpenBotAvatar";
 import { useOpenBotBridge, useOpenBotSnapshot } from "./OpenBotProvider";
@@ -200,6 +209,46 @@ function ChannelIcon() {
   );
 }
 
+/** What a tile leaves out: who it is and what it said last. */
+function TileCard({ item }: { readonly item: SidebarItem }) {
+  const gt = useGT();
+  const m = useMessages();
+  const nowMinute = useNowMinute();
+  const updatedAt = itemTime(item);
+  const time = Number.isNaN(Date.parse(updatedAt))
+    ? ""
+    : formatCompactRelativeTime(updatedAt, m, Date.parse(`${nowMinute}:00.000Z`));
+  const agent = item.kind === "agent" ? item.agent : null;
+  const working =
+    item.kind === "agent" ? item.agent.status === "working" : item.channel.activeTasks > 0;
+  const text = working
+    ? gt`Working…`
+    : stripPreviewMarkdown(item.kind === "agent" ? item.agent.preview : item.channel.preview);
+  return (
+    <div className="flex flex-col gap-2 p-3">
+      <div className="flex items-center gap-2.5">
+        {agent ? (
+          <OpenBotAvatar agent={agent} size={32} showStatusBadge={false} />
+        ) : (
+          <Hash className="size-4 shrink-0 text-muted-foreground" />
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{itemName(item)}</span>
+          {agent?.title ? (
+            <span className="block truncate text-xs text-muted-foreground">{agent.title}</span>
+          ) : null}
+        </span>
+        <span className="shrink-0 self-start text-xs text-muted-foreground tabular-nums">
+          {time}
+        </span>
+      </div>
+      {text ? (
+        <p className="line-clamp-3 text-xs wrap-anywhere text-muted-foreground">{text}</p>
+      ) : null}
+    </div>
+  );
+}
+
 /** One agent or channel as an icon, like a pinned tab in Arc. */
 function OpenBotTile({
   item,
@@ -219,50 +268,56 @@ function OpenBotTile({
   const unread = itemUnread(item);
   const count = Math.min(unread, 99);
   return (
-    <SharedTooltipTrigger
-      render={
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-current={active ? "page" : undefined}
-          aria-label={unread > 0 ? gt`${{ name }}, unread: ${{ count }}` : name}
-          className="group/tile flex min-w-0 grow cursor-pointer flex-col gap-1 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          // A hair under the exact share, so rounding never wraps a tile early.
-          style={{ flexBasis: `calc((100% - ${(perRow - 1) * TILE_GAP}px) / ${perRow} - 0.5px)` }}
-        />
-      }
-      label={name}
-    >
-      <span
-        className={cn(
-          "relative flex h-12 w-full items-center justify-center rounded-xl transition-colors",
-          active
-            ? "bg-sidebar-row-active ring-1 ring-inset ring-sidebar-border"
-            : "bg-sidebar-foreground/5 group-hover/tile:bg-sidebar-row-hover",
-        )}
+    <PreviewCard>
+      <PreviewCardTrigger
+        delay={350}
+        closeDelay={80}
+        render={
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-current={active ? "page" : undefined}
+            aria-label={unread > 0 ? gt`${{ name }}, unread: ${{ count }}` : name}
+            className="group/tile flex min-w-0 grow cursor-pointer flex-col gap-1 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            // A hair under the exact share, so rounding never wraps a tile early.
+            style={{ flexBasis: `calc((100% - ${(perRow - 1) * TILE_GAP}px) / ${perRow} - 0.5px)` }}
+          />
+        }
       >
-        {item.kind === "agent" ? (
-          <OpenBotAvatar agent={item.agent} size={28} />
-        ) : (
-          <Hash className="size-4 text-sidebar-muted-foreground" />
-        )}
-        {unread > 0 ? (
-          <span className="absolute top-1 right-1 rounded-full bg-primary px-1.5 text-3xs font-semibold text-primary-foreground tabular-nums">
-            {count}
-          </span>
-        ) : null}
-      </span>
-      {showName ? (
         <span
           className={cn(
-            "w-full truncate text-center text-2xs",
-            active ? "text-sidebar-foreground" : "text-sidebar-muted-foreground",
+            "relative flex h-12 w-full items-center justify-center rounded-xl transition-colors",
+            active
+              ? "bg-sidebar-row-active ring-1 ring-inset ring-sidebar-border"
+              : "bg-sidebar-foreground/5 group-hover/tile:bg-sidebar-row-hover",
           )}
         >
-          {name}
+          {item.kind === "agent" ? (
+            <OpenBotAvatar agent={item.agent} size={28} />
+          ) : (
+            <Hash className="size-4 text-sidebar-muted-foreground" />
+          )}
+          {unread > 0 ? (
+            <span className="absolute top-1 right-1 rounded-full bg-primary px-1.5 text-3xs font-semibold text-primary-foreground tabular-nums">
+              {count}
+            </span>
+          ) : null}
         </span>
-      ) : null}
-    </SharedTooltipTrigger>
+        {showName ? (
+          <span
+            className={cn(
+              "w-full truncate text-center text-2xs",
+              active ? "text-sidebar-foreground" : "text-sidebar-muted-foreground",
+            )}
+          >
+            {name}
+          </span>
+        ) : null}
+      </PreviewCardTrigger>
+      <PreviewCardPopup side="right" align="start" sideOffset={10} className="w-64">
+        <TileCard item={item} />
+      </PreviewCardPopup>
+    </PreviewCard>
   );
 }
 
@@ -468,6 +523,15 @@ export function OpenBotSidebarSection({ hidden }: OpenBotSidebarSectionProps) {
               <SlidersHorizontal className="size-3.5" />
             </MenuTrigger>
             <MenuPopup align="end" className="w-56">
+              {snapshot.capabilities?.calendar || snapshot.capabilities?.workflows ? (
+                <>
+                  <MenuItem onClick={() => goOpenBot({})}>
+                    <CalendarClockIcon />
+                    <T>Up next and workflows</T>
+                  </MenuItem>
+                  <MenuSeparator />
+                </>
+              ) : null}
               <MenuRadioGroup
                 value={layout}
                 onValueChange={(value) => setLayout(value === "tiles" ? "tiles" : "list")}
@@ -515,18 +579,32 @@ export function OpenBotSidebarSection({ hidden }: OpenBotSidebarSectionProps) {
           </Menu>
         ) : null}
         {snapshot.status === "ready" ? (
-          <Button
-            type="button"
-            size="icon-xs"
-            variant="ghost-muted"
-            aria-label={gt`New OpenBot agent`}
-            onClick={() => {
-              bridge?.openNewAgent();
-              goOpenBot({ view: "new-agent" });
-            }}
-          >
-            <Plus className="size-3.5" />
-          </Button>
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label={gt`New in OpenBot`}
+                />
+              }
+            >
+              <Plus className="size-3.5" />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuItem onClick={() => goOpenBot({ view: "new-agent" })}>
+                <BotIcon />
+                <T>New agent</T>
+              </MenuItem>
+              {snapshot.capabilities?.channels ? (
+                <MenuItem onClick={() => goOpenBot({ view: "new-channel" })}>
+                  <Hash />
+                  <T>New channel</T>
+                </MenuItem>
+              ) : null}
+            </MenuPopup>
+          </Menu>
         ) : null}
       </div>
 
