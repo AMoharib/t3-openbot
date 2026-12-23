@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
 try {
-  const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, locale: "en-US" });
+  const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, locale: "en-US", hasTouch: true });
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -86,6 +86,14 @@ try {
   await menu.waitFor({ state: "hidden" });
   await trigger.click();
   await menu.waitFor();
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  assert.equal(await trigger.evaluate((element) => element.getRootNode().activeElement === element), true);
+  // Kobalte handles a touch only after its event ended.
+  await trigger.click();
+  await menu.getByRole("tab", { name: /Claude/ }).tap();
+  await page.waitForTimeout(300);
+  await menu.getByText("Gamma", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
   await page.locator(".first-agent-fields input").first().fill("Test agent");
