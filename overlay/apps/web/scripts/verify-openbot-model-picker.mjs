@@ -35,8 +35,8 @@ try {
           name,
           id: name.toLowerCase(),
           provider: name === "Gamma" ? "claude" : "codex",
-          defaultReasoningEffort: "high",
-          supportedReasoningEfforts: ["low", "high"],
+          defaultReasoningEffort: name === "Beta" ? "low" : "medium",
+          supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
         })),
         status: {
           phase: "ready",
@@ -69,8 +69,15 @@ try {
   await menu.getByRole("tab", { name: /Codex/ }).click();
   await menu.locator(".provider-model-search:visible").fill("Beta");
   await menu.getByText("Beta", { exact: true }).click();
-  await menu.locator(".provider-model-effort-select button:visible").click();
-  await page.locator(".provider-model-effort-content").getByText("Low", { exact: true }).click();
+  const effort = menu.locator(".provider-model-effort-select button:visible");
+  const options = page.locator(".provider-model-effort-content");
+  await effort.getByText("Low", { exact: true }).waitFor();
+  await effort.click();
+  // A zero-delay click can commit before an erroneous pointerdown dismissal finishes.
+  await options.getByText("High", { exact: true }).click({ delay: 150 });
+  await options.waitFor({ state: "hidden" });
+  await effort.getByText("High", { exact: true }).waitFor();
+  assert.match(await trigger.getAttribute("aria-label"), /Beta · High/);
   await page.locator(".first-agent-fields textarea").click();
   await menu.waitFor({ state: "hidden" });
   await trigger.click();
@@ -87,7 +94,7 @@ try {
   assert.deepEqual(await page.evaluate(() => window.submitted), {
     provider: "codex",
     model: "beta",
-    reasoningEffort: "low",
+    reasoningEffort: "high",
   });
   assert.deepEqual(errors, []);
 } finally {

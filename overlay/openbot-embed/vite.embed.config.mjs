@@ -63,8 +63,18 @@ function shadowDomModelPicker() {
             queueMicrotask(() => element.focus({ preventScroll: true }));
           }}`,
         )
-        // Keep the effort and speed menus inside the styled shadow tree.
-        .replaceAll("<SelectContent", "<SelectContent mount={root}");
+        // The nested select has its own dismissable layer. Keep it mounted
+        // through pointerup, when the listbox commits the selected option.
+        .replaceAll(
+          "<SelectContent",
+          `<SelectContent mount={root}
+            onPointerDownOutside={(event) => {
+              const path = event.detail.originalEvent.composedPath();
+              if (path.some((node) => node instanceof Element && node.matches(".provider-model-effort-content"))) {
+                event.preventDefault();
+              }
+            }}`,
+        );
     },
   };
 }
